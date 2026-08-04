@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+
+<style>
+body { font-family: sans-serif; padding: 20px; }
+#contenedor-mensaje { padding: 15px; margin-bottom: 10px; border-radius: 5px; display: none; }
+.error { background-color: #ffcccc; color: #cc0000; border: 1px solid #cc0000; }
+.exito { background-color: #ccffcc; color: #006600; border: 1px solid #006600; }
+/* Estados iniciales */
+#fase-2 { display: none; }
+
+
+/* Estilo del fondo oscuro */
+.modal-overlay {
+display: none;
+position: fixed;
+z-index: 1000;
+left: 0; top: 0;
+width: 100%; height: 100%;
+background-color: rgba(0,0,0,0.5);
+}
+
+/* Estilo de la caja blanca */
+.modal-box {
+background-color: white;
+margin: 15% auto;
+padding: 20px;
+border-radius: 10px;
+width: 80%;
+max-width: 400px;
+box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+text-align: center;
+}
+
+/* Botón de cerrar */
+.close-btn {
+float: right;
+font-size: 24px;
+cursor: pointer;
+color: #555;
+}
+
+
+
+
+</style>
+</head>
+
+<body>
+<div id="miModal" class="modal-overlay">
+    <div class="modal-box">
+      <span class="close-btn" onclick="cerrarModal()">&times;</span>
+      <h3 id="modalTitulo">Mensaje</h3>
+      <p id="modalTexto"></p>
+      <button onclick="cerrarModal()" style="padding: 10px 20px; margin-top: 10px;">Cerrar</button>
+    </div>
+  </div>
+
+  <div id="contenedor-mensaje"></div>
+
+  <!-- FASE 1 -->
+  <div id="fase-1">
+    <h2>Registro de Dispositivo   verssss</h2>
+    <label>Numero de Mesa:</label>
+    <input type="number" id="idEquipo" min="1" max="99" placeholder="1-99">
+    <span id="mensajeError" style="color:red; font-weight:bold;"></span>
+    <br><br>
+
+    <input type="text" id="ubicacionTexto" readonly placeholder="Localidad"><br><br>
+    <input type="text" id="coordenadas" readonly placeholder="Coordenadas"><br><br>
+    <label>Punto de Votación:</label>
+    <select id="puntoVotacion" onchange="actualizarIdEquipo()">
+      <option value="">Seleccione...</option>
+    </select>
+    <br><br>
+
+    <button type="button" id="botonRegistrar" style="background-color: #28a745; color: white; font-size: 16px; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;" onclick="procesarRegistro(); return false;">Registrar / Validar</button>
+  </div>
+
+  <!-- FASE 2: Todo lo que antes estaba suelto, ahora queda contenido dentro de esta fase -->
+  <div id="fase-2" style="display:none;">
+    <h2>Seleccione su opción</h2>
+    
+    <div id="info-usuario" style="margin-bottom: 20px;">
+      <p><strong>Cédula:</strong> <span id="displayCedula"></span></p>
+    </div>
+
+    <!-- Contenedor de la cámara -->
+    <div id="contenedor-foto" style="display:none; text-align:center; margin-top:20px;">
+      <p>Por favor, tómate una foto para validar tu voto:</p>
+      <input type="file" id="inputFoto" accept="image/*" capture="user" style="display:none;">
+      
+      <br><br>
+      <button type="button" onclick="dispararCamara();procesarVotoFinal()" style="background-color:#28a745; color:white; padding:15px; border:none; border-radius:5px;">
+        Confirmar Voto
+      </button>
+      <button type="button" id="btnVotar" onclick="dispararCamara()" style="background-color:#28a745; color:white; padding:15px; border:none; border-radius:5px; display:none;">
+        ¡Tomar foto y Votar!
+      </button>
+    </div>
+
+    <!-- Contenedor de candidatos (se inyectarán aquí) -->
+    <div id="contenedor-tarjeton" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px;">
+    </div>
+
+    <!-- Campos que estaban sueltos, ahora dentro de Fase 2 -->
+    <label>Número de fila asignado:</label>
+    <input type="text" id="rowNumberDisplay" readonly style="background-color: #f0f0f0; border: 1px solid #ccc; padding: 5px;">
+    <hr>
+    <label for="cedulaInput">Ingrese el número de cédula:</label>
+    <input type="text" id="cedulaInput" placeholder="Ej: 12345678" style="padding: 5px;">
+    <br><br>
+    <button id="buscarBtn" onclick="buscarCedula()" style="background-color: #007bff; color: white;">
+      Buscar
+    </button>
+  </div> <!-- Fin de fase-2 -->
+
+
+
+
+<script>
+
+function abrirModal(titulo, mensaje) {
+document.getElementById('modalTitulo').innerText = titulo;
+document.getElementById('modalTexto').innerText = mensaje;
+document.getElementById('miModal').style.display = 'block';
+}
+
+function cerrarModal() {
+  // Cerramos visualmente el modal
+  document.getElementById('miModal').style.display = 'none';
+
+  // Si estábamos esperando la foto, lanzamos la cámara ahora
+  if (esperandoFoto) {
+    document.getElementById('fase-2').style.display = "block";
+    document.getElementById('contenedor-foto').style.display = "block";
+    dispararCamara(); // Esto activa el input de la cámara
+    esperandoFoto = false; // Reiniciamos la variable
+  }
+}
+
+
+
+
+</script>
+
+
+<script>
+var esperandoFoto = false; // Variable de control
+
+window.onload = function() {
+limpiarCampos();
+
+// Recuperamos datos guardados
+// var idGuardado = localStorage.getItem('idEquipo');
+// var puntoGuardado = localStorage.getItem('puntoVotacion');
+// if (idGuardado) document.getElementById('idEquipo').value = idGuardado;
+// if (puntoGuardado) document.getElementById('puntoVotacion').value = puntoGuardado;
+
+iniciarGeolocalizacion();
+};
+
+function iniciarGeolocalizacion() {
+if (navigator.geolocation) {
+document.getElementById('ubicacionTexto').value = "Detectando...";
+navigator.geolocation.getCurrentPosition(
+function(position) {
+var lat = position.coords.latitude;
+var lng = position.coords.longitude;
+var coordsStr = lat.toFixed(6) + "," + lng.toFixed(6);
+document.getElementById('coordenadas').value = coordsStr;
+
+// 1. Traducir coordenadas a ciudad (API de Mapas)
+var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lng;
+fetch(url)
+.then(function(res) { return res.json(); })
+.then(function(data) {
+if (data && data.address) {
+var ciudad = data.address.city || data.address.town || data.address.village || "Sin ciudad";
+var estado = data.address.state || "";
+var nombreLimpio = ciudad.replace(/ciudad/gi, "").trim().toUpperCase();
+var ubicacionFinal = estado + " " + nombreLimpio;
+document.getElementById('ubicacionTexto').value = ubicacionFinal;
+
+// 2. UNA VEZ QUE TENEMOS LA UBICACIÓN, HACEMOS LAS 2 LLAMADAS AL SERVIDOR:
+// A) Llenar la lista
+google.script.run
+.withSuccessHandler(function(lista) {
+var select = document.getElementById('puntoVotacion');
+select.innerHTML = "";
+lista.forEach(function(item) {
+var option = document.createElement("option");
+option.value = item;
+option.text = item;
+select.appendChild(option);
+});
+})
+.obtenerOpciones(estado, nombreLimpio);
+
+// B) Validar el dispositivo
+var id = document.getElementById('idEquipo').value;
+var punto = document.getElementById('puntoVotacion').value;
+if (id && punto) {
+google.script.run
+.withSuccessHandler(function(res) {
+if (res.status === "AUTORIZADO") {
+console.log("Servidor autorizó, cambiando vista...");
+realizarCambioDeFase();
+} else {
+if (res.status === "BLOQUEADO") mostrarMensaje(res.mensaje, "error");
+document.getElementById('fase-1').style.display = 'none';
+document.getElementById('fase-2').style.display = 'block';
+}
+})
+.validarDispositivo(id, ubicacionFinal, punto, coordsStr);
+}
+}
+})
+.catch(function() { document.getElementById('ubicacionTexto').value = "No disponible"; });
+},
+function(error) { document.getElementById('ubicacionTexto').value = "Error GPS"; },
+{ enableHighAccuracy: true }
+);
+}
+}
+
+function limpiarCampos() {
+document.getElementById('idEquipo').value = '';
+document.getElementById('ubicacionTexto').value = '';
+document.getElementById('coordenadas').value = '';
+document.getElementById('puntoVotacion').value = '';
+var select = document.getElementById('puntoVotacion');
+select.innerHTML = '<option value="">Seleccione...</option>';
+}
+
+function mostrarMensaje(texto, tipo) {
+var div = document.getElementById('contenedor-mensaje');
+div.innerText = texto;
+div.className = tipo;
+div.style.display = 'block';
+}
+
+
+
+
+
+
+// En tu archivo index.html
+function procesarRegistro() {
+
+var idInput = document.getElementById('idEquipo');
+var id = idInput.value.trim(); // .trim() quita espacios accidentales
+
+// 2. VALIDACIÓN: ¿Está vacío?
+if (id === "") {
+// Mostramos el mensaje de error usando tu función existente
+mostrarMensaje("¡Error! Debes ingresar el número de mesa.", "error");
+// Ponemos el foco en el campo para que el usuario escriba
+idInput.focus();
+// ¡IMPORTANTE! El 'return' detiene la función aquí mismo
+// y evita que se ejecute el google.script.run
+return;
+}
+
+
+var id = document.getElementById('idEquipo').value;
+var ubi = document.getElementById('ubicacionTexto').value;
+var punto = document.getElementById('puntoVotacion').value;
+var coords = document.getElementById('coordenadas').value;
+
+console.log("Iniciando registro...");
+
+google.script.run
+.withSuccessHandler(function(res) {
+if (res && res.status === "SUCCESS") {
+// 1. OCULTAR EL MENSAJE DE ERROR (esto limpia la pantalla)
+var errorContainer = document.getElementById('mensajeError'); // Asegúrate que este sea el ID de tu div rojo
+if (errorContainer) {
+errorContainer.style.display = "none";
+errorContainer.innerText = "";
+}
+// 2. MOSTRAR EL NÚMERO DE FILA
+var rowInput = document.getElementById('rowNumberDisplay');
+if (rowInput) {
+rowInput.value = res.rowNumber;
+}
+// 3. CAMBIAR A FASE 2
+document.getElementById('fase-1').style.display = "none";
+document.getElementById('fase-2').style.display = "block";
+} else {
+// Manejo de errores si algo falla
+mostrarMensaje("Error: " + (res.message || "Ocurrió un problema"), "error");
+}
+})
+.procesarRegistro(id, ubi, punto, coords);
+}
+
+// Esta es la función que se dispara cuando cambias el selector de puntoVotacion
+function actualizarIdEquipo() {
+var selector = document.getElementById('puntoVotacion');
+var id = document.getElementById('idEquipo').value; // <--- OBTENEMOS EL ID
+var ubi = document.getElementById('ubicacionTexto').value;
+var punto = selector.options[selector.selectedIndex].text;
+var btn = document.getElementById('botonRegistrar');
+
+google.script.run
+.withSuccessHandler(function(res) {
+var msgError = document.getElementById('mensajeError');
+var btn = document.getElementById('botonRegistrar');
+if (res.status === "LLENO") {
+msgError.innerText = res.mensaje;
+msgError.style.display = "block";
+if (btn) btn.disabled = false; // Bloqueamos porque está lleno
+} else {
+msgError.innerText = "";
+msgError.style.display = "none";
+if (btn) btn.disabled = false; // Habilitamos porque hay cupo o es reingreso
+}
+})
+.verificarCapacidadYObtenerId(ubi, punto, id);
+}
+
+
+
+
+function realizarCambioDeFase() {
+var f1 = document.getElementById('fase-1');
+var f2 = document.getElementById('fase-2');
+
+// Forzamos el cambio directo al atributo style, ignorando todo lo anterior
+if(f1) {
+f1.setAttribute('style', 'display: none !important');
+console.log("Fase 1 destruida visualmente");
+}
+if(f2) {
+f2.setAttribute('style', 'display: block !important');
+console.log("Fase 2 forzada a mostrarse");
+}
+}
+
+</script>
+
+
+
+<script>
+//------------------------------------fase 2--------------------------------------------
+//------------------------------------fase 2--------------------------------------------
+function realizarVotacion() {
+var row = document.getElementById('rowNumberDisplay').value;
+var cedula = document.getElementById('cedulaInput').value.trim();
+
+if (cedula === "") {
+abrirModal("Error", "Por favor, ingrese un número de cédula.");
+return;
+}
+
+google.script.run
+.withSuccessHandler(function(res) {
+if (res.status === "SUCCESS") {
+abrirModal("¡Éxito!", res.message); // <--- Mensaje bonito
+reiniciarFase2();
+document.getElementById('cedulaInput').value = ""; // Limpiar campo
+} else {
+abrirModal("Error", res.message); // <--- Mensaje bonito
+reiniciarFase2();
+}
+})
+.registrarVoto(row, cedula);
+}
+
+
+
+
+function reiniciarFase2() {
+// Limpiar campo de entrada
+document.getElementById('cedulaInput').value = "";
+// Habilitar el campo para escritura nuevamente
+document.getElementById('cedulaInput').readOnly = false;
+// Ocultar botón Votar y mostrar botón Buscar
+//document.getElementById('votarBtn').style.display = "none";
+document.getElementById('buscarBtn').style.display = "inline-block";
+}
+
+// Llamada principal al encontrar al ciudadano
+function buscarCedula() {
+  var cedula = document.getElementById('cedulaInput').value.trim();
+  if (cedula === "") {
+    abrirModal("Error", "Debe ingresar un número de cédula.");
+    return;
+  }
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (res.status === 'ALREADY_VOTED') {
+        abrirModal("Error", "El ciudadano ya votó en el puesto: " + res.puesto);
+        return;
+      }
+
+      if (res.status === 'ACTIVE') {
+        document.getElementById('displayCedula').innerText = cedula;
+        document.getElementById('buscarBtn').style.display = "none";
+        document.getElementById('cedulaInput').readOnly = true;
+        document.getElementById('rowNumberDisplay').value = res.fila; 
+        
+        // Marcamos que, al cerrar el modal, debemos abrir la cámara
+        esperandoFoto = true; 
+        
+        abrirModal("Éxito", "Ciudadano activo. Proceda a tomar su foto y votar.");
+        return;
+      }
+      abrirModal("Error", "El ciudadano no está activo o no se encontró.");
+    })
+    .verificarCiudadano(cedula);
+}
+
+// Genera el tarjetón visual
+// Genera el tarjetón visual
+function cargarTarjeton() {
+var container = document.getElementById('contenedor-tarjeton');
+container.innerHTML = "Cargando opciones...";
+
+google.script.run
+.withSuccessHandler(function(lista) {
+container.innerHTML = "";
+// 'index' es el número de posición: 0, 1, 2, 3...
+lista.forEach(function(candidato, index) {
+var card = document.createElement('div');
+card.style.border = "10px solid #28a745";
+card.style.margin = "10px";
+card.style.padding = "10px";
+card.style.display = "flex"; // ACTIVAMOS FLEXBOX
+card.style.flexDirection = "column"; // Elementos en columna
+card.style.justifyContent = "space-between"; // Empuja el último elemento al final
+card.style.height = "250px"; // Opcional: fija una altura para ver mejor el efecto
+// Pasamos el 'index' numérico a ejecutarVoto
+card.innerHTML = `
+<img src="${candidato.url}" style="width:100px;">
+<p>${candidato.nombre}</p>
+<button style="background-color: #28a745; color: white; font-size: 16px; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;"
+onclick="ejecutarVoto(${index})">Votar</button>
+`;
+container.appendChild(card);
+});
+})
+.obtenerTarjetonElectoral();
+}
+
+
+
+
+
+function ejecutarVoto(indexCandidato) {
+var filaReal = document.getElementById('rowNumberDisplay').value;
+var cedula = document.getElementById('cedulaInput').value.trim();
+
+if (!filaReal || filaReal === "") {
+//alert("Error: No se ha detectado una fila válida.");
+abrirModal("Error", "No se ha detectado una fila válida.");
+return;
+}
+
+// Deshabilitar botón durante el proceso para evitar dobles clics
+var botones = document.querySelectorAll('button');
+botones.forEach(b => b.disabled = true);
+
+google.script.run
+.withSuccessHandler(function() {
+// 1. Notificación breve (opcional, puedes quitarlo si prefieres que sea automático)
+//alert("Voto registrado correctamente.");
+abrirModal("Éxito", "Voto registrado correctamente");
+
+// 2. REINICIO DE LA INTERFAZ (sin recargar la página)
+document.getElementById('cedulaInput').value = ""; // Limpia cédula
+document.getElementById('cedulaInput').readOnly = false; // Permite escribir otra
+document.getElementById('buscarBtn').style.display = "inline-block"; // Muestra Buscar
+//document.getElementById('votarBtn').style.display = "none"; // Oculta Votar
+// Ocultamos el tarjetón para que no quede seleccionado
+document.getElementById('contenedor-tarjeton').innerHTML = "";
+// Rehabilitar botones
+botones.forEach(b => b.disabled = false);
+})
+.registrarVoto(filaReal, cedula, indexCandidato);
+}
+
+// Función para iniciar la cámara
+function iniciarCamara() {
+  var video = document.getElementById('video');
+  navigator.mediaDevices.getUserMedia({ video: true })
+    .then(function(stream) {
+      video.srcObject = stream;
+      document.getElementById('contenedor-foto').style.display = 'block';
+    })
+    .catch(function(err) {
+      alert("No se pudo acceder a la cámara: " + err);
+    });
+}
+
+// Función que captura la foto y dispara el voto
+function capturarYVotar() {
+  var video = document.getElementById('video');
+  var canvas = document.getElementById('canvas');
+  var context = canvas.getContext('2d');
+  var cedula = document.getElementById('cedulaInput').value.trim();
+  
+  // Dibujar la imagen del video al canvas
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  
+  // Convertir a base64 (string)
+  var dataURL = canvas.toDataURL('image/png');
+  
+  // Enviar al servidor para guardar
+  google.script.run
+    .withSuccessHandler(function() {
+      // Si la foto se guardó, ahora ejecutamos la función de voto que ya tienes
+      // Ajusta aquí para llamar a tu función de voto original
+      // (Opcional: detén la cámara aquí)
+      alert("Foto registrada. Procesando voto...");
+      // ... AQUÍ LLAMAS A TU LÓGICA DE VOTO ...
+    })
+    .guardarFotoEnDrive(dataURL, cedula);
+}
+
+function procesarVotoFinal() {
+  var fileInput = document.getElementById('inputFoto');
+  if (fileInput.files.length === 0) {
+    alert("No se seleccionó ningún archivo.");
+    return;
+  }
+
+  var file = fileInput.files[0];
+  var reader = new FileReader();
+
+  reader.onloadend = function() {
+    var dataURL = reader.result;
+    var cedula = document.getElementById('cedulaInput').value.trim();
+
+    // Avisamos que estamos enviando
+    alert("Enviando foto al servidor...");
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (res === "OK") {
+          alert("¡Foto guardada correctamente!");
+          document.getElementById('contenedor-foto').style.display = 'none';
+          cargarTarjeton();
+        } else {
+          // Si el servidor devolvió un error, lo veremos aquí
+          alert("Error del servidor: " + res);
+        }
+      })
+      .withFailureHandler(function(err) {
+        // Si la conexión falló
+        alert("Fallo de conexión: " + err);
+      })
+      .guardarFotoEnDrive(dataURL, cedula);
+  };
+  
+  reader.readAsDataURL(file);
+}
+
+// 1. Esto abre la cámara cuando el usuario hace clic en tu botón de votar
+function dispararCamara() {
+  document.getElementById('inputFoto').click();
+}
+
+// 2. Esto detecta cuando la foto ya fue tomada y procesa todo sin que el usuario haga nada más
+document.getElementById('inputFoto').addEventListener('change', function() {
+    if(this.files.length > 0) {
+      procesarVotoFinal();
+    }
+});
+
+
+
+</script>
+
+</body>
+</html>
