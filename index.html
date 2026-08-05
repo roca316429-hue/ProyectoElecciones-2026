@@ -175,7 +175,8 @@ function iniciarGeolocalizacion() {
         // Llamamos al servidor de Google Apps Script para resolver la ubicación sin bloqueos CORS
         google.script.run
           .withSuccessHandler(function(resUbicacion) {
-            var ubicacionFinal = resUbicacion.ubicacionFinal;
+            console.log("Respuesta del servidor:", resUbicacion);
+              var ubicacionFinal = resUbicacion.ubicacionFinal;
             var estado = resUbicacion.estado;
             var nombreLimpio = resUbicacion.nombreLimpio;
             
