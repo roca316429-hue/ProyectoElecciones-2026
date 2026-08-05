@@ -163,67 +163,67 @@ iniciarGeolocalizacion();
 };
 
 function iniciarGeolocalizacion() {
-if (navigator.geolocation) {
-document.getElementById('ubicacionTexto').value = "Detectando...";
-navigator.geolocation.getCurrentPosition(
-function(position) {
-var lat = position.coords.latitude;
-var lng = position.coords.longitude;
-var coordsStr = lat.toFixed(6) + "," + lng.toFixed(6);
-document.getElementById('coordenadas').value = coordsStr;
+  if (navigator.geolocation) {
+    document.getElementById('ubicacionTexto').value = "Detectando...";
+    navigator.geolocation.getCurrentPosition(
+      function(position) {
+        var lat = position.coords.latitude;
+        var lng = position.coords.longitude;
+        var coordsStr = lat.toFixed(6) + "," + lng.toFixed(6);
+        document.getElementById('coordenadas').value = coordsStr;
 
-// 1. Traducir coordenadas a ciudad (API de Mapas)
-var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lng;
-fetch(url)
-.then(function(res) { return res.json(); })
-.then(function(data) {
-if (data && data.address) {
-var ciudad = data.address.city || data.address.town || data.address.village || "Sin ciudad";
-var estado = data.address.state || "";
-var nombreLimpio = ciudad.replace(/ciudad/gi, "").trim().toUpperCase();
-var ubicacionFinal = estado + " " + nombreLimpio;
-document.getElementById('ubicacionTexto').value = ubicacionFinal;
+        // Llamamos al servidor de Google Apps Script para resolver la ubicación sin bloqueos CORS
+        google.script.run
+          .withSuccessHandler(function(resUbicacion) {
+            var ubicacionFinal = resUbicacion.ubicacionFinal;
+            var estado = resUbicacion.estado;
+            var nombreLimpio = resUbicacion.nombreLimpio;
+            
+            document.getElementById('ubicacionTexto').value = ubicacionFinal;
 
-// 2. UNA VEZ QUE TENEMOS LA UBICACIÓN, HACEMOS LAS 2 LLAMADAS AL SERVIDOR:
-// A) Llenar la lista
-google.script.run
-.withSuccessHandler(function(lista) {
-var select = document.getElementById('puntoVotacion');
-select.innerHTML = "";
-lista.forEach(function(item) {
-var option = document.createElement("option");
-option.value = item;
-option.text = item;
-select.appendChild(option);
-});
-})
-.obtenerOpciones(estado, nombreLimpio);
+            // 1. Llenar la lista del select
+            google.script.run
+              .withSuccessHandler(function(lista) {
+                var select = document.getElementById('puntoVotacion');
+                select.innerHTML = "";
+                if (lista && lista.length > 0) {
+                  lista.forEach(function(item) {
+                    var option = document.createElement("option");
+                    option.value = item;
+                    option.text = item;
+                    select.appendChild(option);
+                  });
+                }
+              })
+              .obtenerOpciones(estado, nombreLimpio);
 
-// B) Validar el dispositivo
-var id = document.getElementById('idEquipo').value;
-var punto = document.getElementById('puntoVotacion').value;
-if (id && punto) {
-google.script.run
-.withSuccessHandler(function(res) {
-if (res.status === "AUTORIZADO") {
-console.log("Servidor autorizó, cambiando vista...");
-realizarCambioDeFase();
-} else {
-if (res.status === "BLOQUEADO") mostrarMensaje(res.mensaje, "error");
-document.getElementById('fase-1').style.display = 'none';
-document.getElementById('fase-2').style.display = 'block';
-}
-})
-.validarDispositivo(id, ubicacionFinal, punto, coordsStr);
-}
-}
-})
-.catch(function() { document.getElementById('ubicacionTexto').value = "No disponible"; });
-},
-function(error) { document.getElementById('ubicacionTexto').value = "Error GPS"; },
-{ enableHighAccuracy: true }
-);
-}
+            // 2. Validar el dispositivo
+            var id = document.getElementById('idEquipo').value;
+            var punto = document.getElementById('puntoVotacion').value;
+            if (id && punto) {
+              google.script.run
+                .withSuccessHandler(function(res) {
+                  if (res.status === "AUTORIZADO") {
+                    console.log("Servidor autorizó, cambiando vista...");
+                    realizarCambioDeFase();
+                  } else {
+                    if (res.status === "BLOQUEADO") mostrarMensaje(res.mensaje, "error");
+                    document.getElementById('fase-1').style.display = 'none';
+                    document.getElementById('fase-2').style.display = 'block';
+                  }
+                })
+                .validarDispositivo(id, ubicacionFinal, punto, coordsStr);
+            }
+          })
+          .obtenerUbicacionDesdeCoordenadas(lat, lng);
+
+      },
+      function(error) { 
+        document.getElementById('ubicacionTexto').value = "Error GPS"; 
+      },
+      { enableHighAccuracy: true }
+    );
+  }
 }
 
 function limpiarCampos() {
