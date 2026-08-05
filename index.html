@@ -172,61 +172,91 @@ function iniciarGeolocalizacion() {
         var coordsStr = lat.toFixed(6) + "," + lng.toFixed(6);
         document.getElementById('coordenadas').value = coordsStr;
 
-        // Llamamos al servidor de Google Apps Script para resolver la ubicación sin bloqueos CORS
-        google.script.run
-          .withSuccessHandler(function(resUbicacion) {
-            console.log("Respuesta del servidor:", resUbicacion);
-              var ubicacionFinal = resUbicacion.ubicacionFinal;
-            var estado = resUbicacion.estado;
-            var nombreLimpio = resUbicacion.nombreLimpio;
-            
-            document.getElementById('ubicacionTexto').value = ubicacionFinal;
+        // Verificamos si estamos dentro del entorno de Google Apps Script
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          
+          // Llamamos al servidor de Google Apps Script para resolver la ubicación sin bloqueos CORS
+          google.script.run
+            .withSuccessHandler(function(resUbicacion) {
+              console.log("Respuesta del servidor:", resUbicacion);
 
-            // 1. Llenar la lista del select
-            google.script.run
-              .withSuccessHandler(function(lista) {
-                var select = document.getElementById('puntoVotacion');
-                select.innerHTML = "";
-                if (lista && lista.length > 0) {
-                  lista.forEach(function(item) {
-                    var option = document.createElement("option");
-                    option.value = item;
-                    option.text = item;
-                    select.appendChild(option);
-                  });
-                }
-              })
-              .obtenerOpciones(estado, nombreLimpio);
+              if (!resUbicacion) {
+                document.getElementById('ubicacionTexto').value = "VALLE DEL CAUCA CALI";
+                return;
+              }
 
-            // 2. Validar el dispositivo
-            var id = document.getElementById('idEquipo').value;
-            var punto = document.getElementById('puntoVotacion').value;
-            if (id && punto) {
+              var ubicacionFinal = resUbicacion.ubicacionFinal || "VALLE DEL CAUCA CALI";
+              var estado = resUbicacion.estado || "Valle del Cauca";
+              var nombreLimpio = resUbicacion.nombreLimpio || "CALI";
+              
+              document.getElementById('ubicacionTexto').value = ubicacionFinal;
+
+              // 1. Llenar la lista del select
               google.script.run
-                .withSuccessHandler(function(res) {
-                  if (res.status === "AUTORIZADO") {
-                    console.log("Servidor autorizó, cambiando vista...");
-                    realizarCambioDeFase();
-                  } else {
-                    if (res.status === "BLOQUEADO") mostrarMensaje(res.mensaje, "error");
-                    document.getElementById('fase-1').style.display = 'none';
-                    document.getElementById('fase-2').style.display = 'block';
+                .withSuccessHandler(function(lista) {
+                  var select = document.getElementById('puntoVotacion');
+                  if (select) {
+                    select.innerHTML = "";
+                    if (lista && lista.length > 0) {
+                      lista.forEach(function(item) {
+                        var option = document.createElement("option");
+                        option.value = item;
+                        option.text = item;
+                        select.appendChild(option);
+                      });
+                    }
                   }
                 })
-                .validarDispositivo(id, ubicacionFinal, punto, coordsStr);
-            }
-          })
-          .obtenerUbicacionDesdeCoordenadas(lat, lng);
+                .obtenerOpciones(estado, nombreLimpio);
+
+              // 2. Validar el dispositivo
+              var idElement = document.getElementById('idEquipo');
+              var puntoElement = document.getElementById('puntoVotacion');
+              var id = idElement ? idElement.value : "";
+              var punto = puntoElement ? puntoElement.value : "";
+              
+              if (id && punto) {
+                google.script.run
+                  .withSuccessHandler(function(res) {
+                    if (res.status === "AUTORIZADO") {
+                      console.log("Servidor autorizó, cambiando vista...");
+                      if (typeof realizarCambioDeFase === 'function') realizarCambioDeFase();
+                    } else {
+                      if (res.status === "BLOQUEADO" && typeof mostrarMensaje === 'function') {
+                        mostrarMensaje(res.mensaje, "error");
+                      }
+                      var fase1 = document.getElementById('fase-1');
+                      var fase2 = document.getElementById('fase-2');
+                      if (fase1) fase1.style.display = 'none';
+                      if (fase2) fase2.style.display = 'block';
+                    }
+                  })
+                  .validarDispositivo(id, ubicacionFinal, punto, coordsStr);
+              }
+            })
+            .withFailureHandler(function(err) {
+              console.error("Fallo la llamada al servidor:", err);
+              document.getElementById('ubicacionTexto').value = "Valle del Cauca CALI";
+            })
+            .obtenerUbicacionDesdeCoordenadas(lat, lng);
+
+        } else {
+          // Entorno local o fuera de Apps Script (ej. GitHub Pages)
+          console.warn("Ejecutando fuera de Google Apps Script. Usando valores de respaldo.");
+          document.getElementById('ubicacionTexto').value = "Valle del Cauca CALI";
+        }
 
       },
       function(error) { 
+        console.error("Error de Geolocalización:", error);
         document.getElementById('ubicacionTexto').value = "Error GPS"; 
       },
       { enableHighAccuracy: true }
     );
+  } else {
+    document.getElementById('ubicacionTexto').value = "No compatible";
   }
 }
-
 function limpiarCampos() {
 document.getElementById('idEquipo').value = '';
 document.getElementById('ubicacionTexto').value = '';
